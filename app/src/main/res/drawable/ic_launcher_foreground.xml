@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Lipatan atas dompet -->
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M36,42 L64,32.6 C66.6,31.7 69,33.6 69,36.3 L69,42 Z" />
+    <!-- Badan dompet -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M35,40 L73,40 C76.3,40 79,42.7 79,46 L79,70 C79,73.3 76.3,76 73,76 L35,76 C31.7,76 29,73.3 29,70 L29,46 C29,42.7 31.7,40 35,40 Z" />
+    <!-- Kantong pengait -->
+    <path
+        android:fillColor="#89F8C7"
+        android:pathData="M66,51 L79,51 L79,65 L66,65 C62.1,65 59,61.9 59,58 C59,54.1 62.1,51 66,51 Z" />
+    <path
+        android:fillColor="#006C4C"
+        android:pathData="M66.5,58 m-2.8,0 a2.8,2.8 0,1 1,5.6 0 a2.8,2.8 0,1 1,-5.6 0" />
+</vector>
