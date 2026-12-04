@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 enum class TransactionFilter(val label: String, val type: TransactionType?) {
@@ -36,6 +35,14 @@ data class TransactionsUiState(
     val filter: TransactionFilter,
     /** Hari terbaru dulu. */
     val sections: List<DaySection>,
+    /** Sisa dari bulan-bulan sebelumnya; hanya ditampilkan di filter Semua. */
+    val carryOver: Long = 0,
+)
+
+private data class MonthData(
+    val month: YearMonth,
+    val transactions: List<TransactionWithCategory>,
+    val carryOver: Long,
 )
 
 class TransactionsViewModel(
@@ -46,13 +53,18 @@ class TransactionsViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<TransactionsUiState?> = selectedMonth
-        .flatMapLatest { month -> repository.transactionsIn(month).map { month to it } }
-        .combine(filter) { (month, transactions), filter ->
-            val shown = transactions.filter { filter.type == null || it.transaction.type == filter.type }
+        .flatMapLatest { month ->
+            combine(repository.transactionsIn(month), repository.balanceBefore(month)) { transactions, carryOver ->
+                MonthData(month, transactions, carryOver)
+            }
+        }
+        .combine(filter) { data, filter ->
+            val shown = data.transactions.filter { filter.type == null || it.transaction.type == filter.type }
             TransactionsUiState(
-                month = month,
+                month = data.month,
                 filter = filter,
                 sections = shown.groupBy { it.transaction.date }.map { (date, items) -> DaySection(date, items) },
+                carryOver = if (filter == TransactionFilter.ALL) data.carryOver else 0L,
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)

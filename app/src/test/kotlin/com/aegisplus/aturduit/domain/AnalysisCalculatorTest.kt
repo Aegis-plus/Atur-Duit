@@ -1,7 +1,10 @@
 package com.aegisplus.aturduit.domain
 
 import com.aegisplus.aturduit.TestData
+import com.aegisplus.aturduit.TestData.amount
+import com.aegisplus.aturduit.TestData.percent
 import com.aegisplus.aturduit.TestData.txn
+import com.aegisplus.aturduit.data.Category
 import com.aegisplus.aturduit.data.TransactionWithCategory
 import java.time.LocalDate
 import java.time.YearMonth
@@ -19,7 +22,9 @@ class AnalysisCalculatorTest {
         transactions: List<TransactionWithCategory>,
         today: LocalDate = day(10),
         allocation: Allocation = Allocation(),
-    ) = AnalysisCalculator.analyze(month, transactions, allocation, today)
+        categories: List<Category> = emptyList(),
+        carryOver: Long = 0,
+    ) = AnalysisCalculator.analyze(month, transactions, allocation, today, categories, carryOver)
 
     private fun Analysis.insight(kind: InsightKind): Insight? = insights.firstOrNull { it.kind == kind }
 
@@ -262,5 +267,74 @@ class AnalysisCalculatorTest {
         val biggest = twoDays.insight(InsightKind.BIGGEST_DAY)!!
         assertEquals("Hari paling boros: 7 Desember", biggest.title)
         assertEquals("Rp430.000 dalam 2 transaksi.", biggest.message)
+    }
+
+    @Test
+    fun `defisit yang tertutup sisa bulan lalu hanya peringatan`() {
+        val transactions = listOf(txn(TestData.salary, 2_000_000, day(1)), txn(TestData.rent, 2_500_000, day(2)))
+
+        val covered = analyze(transactions, carryOver = 1_000_000).insight(InsightKind.DEFICIT)!!
+        assertEquals(InsightTone.WARNING, covered.tone)
+        assertTrue(covered.message, covered.message.contains("tertutup sisa dari November"))
+        assertTrue(covered.message, covered.message.contains("Sisa uang masih Rp500.000"))
+
+        val notCovered = analyze(transactions, carryOver = 200_000).insight(InsightKind.DEFICIT)!!
+        assertEquals(InsightTone.CRITICAL, notCovered.tone)
+        assertTrue(notCovered.message, notCovered.message.startsWith("Defisit Rp300.000"))
+        assertTrue(notCovered.message, notCovered.message.contains("sisa dari November Rp200.000"))
+    }
+
+    @Test
+    fun `kekurangan bulan lalu yang belum tertutup diingatkan`() {
+        val analysis = analyze(listOf(txn(TestData.salary, 2_000_000, day(1))), carryOver = -2_500_000)
+
+        val insight = analysis.insight(InsightKind.DEFICIT)!!
+        assertEquals(InsightTone.WARNING, insight.tone)
+        assertEquals("Kekurangan dari November belum tertutup", insight.title)
+        assertTrue(insight.message, insight.message.contains("minus Rp500.000"))
+    }
+
+    @Test
+    fun `tanpa pemasukan menyebut sisa bulan lalu yang dipakai`() {
+        val analysis = analyze(listOf(txn(TestData.food, 50_000, day(2))), carryOver = 1_000_000)
+
+        val insight = analysis.insight(InsightKind.NO_INCOME)!!
+        assertTrue(insight.message, insight.message.contains("memakai sisa dari November (Rp1.000.000)"))
+        assertNull(analysis.insight(InsightKind.DEFICIT))
+    }
+
+    @Test
+    fun `kategori yang melebihi atau hampir habis anggarannya digabung`() {
+        val food = TestData.food.percent(20)
+        val rent = TestData.rent.amount(1_000_000)
+        val shopping = TestData.shopping.amount(500_000)
+        val snacks = TestData.snacks.amount(100_000)
+        val emergency = TestData.emergency.amount(100_000)
+        val analysis = analyze(
+            listOf(
+                txn(TestData.salary, 10_000_000, day(1)),
+                txn(food, 1_100_000, day(2)),
+                txn(rent, 900_000, day(2)),
+                txn(shopping, 600_000, day(3)),
+                txn(snacks, 50_000, day(3)),
+                txn(emergency, 50_000, day(4)),
+                txn(TestData.bills, 10_000, day(4)),
+            ),
+            categories = listOf(food, rent, shopping, snacks, emergency, TestData.bills),
+        )
+
+        // Makan & Minum: 20% × Rp5.000.000 = Rp1.000.000.
+        val exceeded = analysis.insight(InsightKind.CATEGORY_EXCEEDED)!!
+        assertEquals(InsightTone.CRITICAL, exceeded.tone)
+        assertEquals("2 kategori melebihi anggaran", exceeded.title)
+        assertEquals("Makan & Minum (lebih Rp100.000), Belanja (lebih Rp100.000).", exceeded.message)
+
+        val near = analysis.insight(InsightKind.CATEGORY_NEAR_LIMIT)!!
+        assertEquals("Anggaran Tempat Tinggal hampir habis", near.title)
+        assertEquals("Sudah terpakai 90%. Sisa Rp100.000.", near.message)
+
+        // Anggaran ikut menempel di peringkat kategori.
+        assertEquals(1_000_000L, analysis.categories.first { it.category.id == food.id }.budget!!.allocated)
+        assertNull(analysis.categories.first { it.category.id == TestData.bills.id }.budget)
     }
 }

@@ -53,12 +53,14 @@ import com.aegisplus.aturduit.domain.MonthTrend
 import com.aegisplus.aturduit.ui.charts.BarSegment
 import com.aegisplus.aturduit.ui.charts.SegmentedBar
 import com.aegisplus.aturduit.ui.charts.TrendChart
+import com.aegisplus.aturduit.ui.charts.budgetStatusLabel
 import com.aegisplus.aturduit.ui.components.CategoryAvatar
 import com.aegisplus.aturduit.ui.components.EmptyState
 import com.aegisplus.aturduit.ui.components.IconAvatar
 import com.aegisplus.aturduit.ui.components.LegendItem
 import com.aegisplus.aturduit.ui.components.MonthSelector
 import com.aegisplus.aturduit.ui.components.SectionCard
+import com.aegisplus.aturduit.ui.components.StatusLabel
 import com.aegisplus.aturduit.ui.components.Swatch
 import com.aegisplus.aturduit.ui.components.color
 import com.aegisplus.aturduit.ui.components.icon
@@ -69,6 +71,7 @@ import com.aegisplus.aturduit.util.compactNumber
 import com.aegisplus.aturduit.util.formatPercent
 import com.aegisplus.aturduit.util.formatRupiah
 import com.aegisplus.aturduit.util.fullLabel
+import com.aegisplus.aturduit.util.nameLabel
 import java.time.YearMonth
 
 @Composable
@@ -139,18 +142,21 @@ private fun InsightsCard(insights: List<Insight>) {
 
 private data class SplitPart(val label: String, val amount: Long, val color: Color)
 
-/** Satu batang untuk seluruh pemasukan: bagian tiap kelompok dan yang belum terpakai. */
+/**
+ * Satu batang untuk seluruh pemasukan bulan itu: bagian tiap kelompok dan yang belum terpakai.
+ * Sisa bulan lalu tidak ikut dibagi; ia dicatat terpisah di bawahnya.
+ */
 @Composable
 private fun SplitCard(summary: MonthSummary) {
     val chart = LocalChartColors.current
-    val overspent = summary.remaining < 0
+    val overspent = summary.monthNet < 0
     val whole = if (overspent) summary.totalOut else summary.income
     val parts = buildList {
         BudgetGroup.entries.forEach { group ->
             add(SplitPart(group.label, summary.group(group).used, chart.of(group)))
         }
         if (!overspent) {
-            add(SplitPart("Belum terpakai", summary.remaining, MaterialTheme.colorScheme.outlineVariant))
+            add(SplitPart("Belum terpakai", summary.monthNet, MaterialTheme.colorScheme.outlineVariant))
         }
     }
     SectionCard(
@@ -197,6 +203,23 @@ private fun SplitCard(summary: MonthSummary) {
                 }
             }
         }
+        val carry = summary.carryOver
+        if (carry != 0L) {
+            val from = summary.month.minusMonths(1).nameLabel()
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (carry > 0) {
+                    "Ditambah sisa dari $from ${formatRupiah(carry)}, sisa uang sekarang ${formatRupiah(summary.remaining)}."
+                } else {
+                    "Dikurangi kekurangan dari $from ${formatRupiah(-carry)}, " +
+                        "sisa uang sekarang ${formatRupiah(summary.remaining)}."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -221,10 +244,22 @@ private fun CategoriesCard(categories: List<CategorySpend>) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             shown.forEach { spend ->
                 val group = spend.category.group ?: BudgetGroup.NEEDS
+                val budget = spend.budget?.takeIf { it.allocated > 0 }
+                val budgetText = budget?.let {
+                    val target = if (it.group == BudgetGroup.SAVINGS) "target" else "anggaran"
+                    "dari $target ${formatRupiah(it.allocated)}"
+                }
+                val budgetStatus = budget?.let { budgetStatusLabel(it.status, it.remaining, limitWord = "anggaran") }
                 Row(
                     Modifier.clearAndSetSemantics {
-                        contentDescription = "${spend.category.name}, ${group.label}, " +
-                            "${formatRupiah(spend.amount)}, ${formatPercent(spend.share)} dari uang keluar"
+                        contentDescription = listOfNotNull(
+                            spend.category.name,
+                            group.label,
+                            formatRupiah(spend.amount),
+                            "${formatPercent(spend.share)} dari uang keluar",
+                            budgetText,
+                            budgetStatus?.second,
+                        ).joinToString(", ")
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -252,6 +287,17 @@ private fun CategoriesCard(categories: List<CategorySpend>) {
                                 .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
                                 .background(chart.of(group)),
                         )
+                        if (budgetText != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    budgetText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (budgetStatus != null) StatusLabel(budgetStatus.first, budgetStatus.second)
+                            }
+                        }
                     }
                 }
             }

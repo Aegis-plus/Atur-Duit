@@ -19,6 +19,9 @@ class FinanceRepository(
     fun transactionsIn(month: YearMonth): Flow<List<TransactionWithCategory>> =
         transactionsBetween(month.atDay(1), month.atEndOfMonth())
 
+    /** Sisa uang dari semua bulan sebelum [month]; bisa minus. */
+    fun balanceBefore(month: YearMonth): Flow<Long> = transactionDao.observeBalanceBefore(month.atDay(1))
+
     suspend fun getTransaction(id: Long): Transaction? = transactionDao.getById(id)
 
     suspend fun saveTransaction(transaction: Transaction) {

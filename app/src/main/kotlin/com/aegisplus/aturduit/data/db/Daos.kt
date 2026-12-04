@@ -32,6 +32,13 @@ interface TransactionDao {
     )
     fun observeBetween(from: LocalDate, to: LocalDate): Flow<List<TransactionWithCategory>>
 
+    /** Pemasukan dikurangi semua uang keluar sebelum [before]: sisa yang terbawa ke bulan berikutnya. */
+    @Query(
+        "SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0) " +
+            "FROM transactions WHERE date < :before",
+    )
+    fun observeBalanceBefore(before: LocalDate): Flow<Long>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: Long): Transaction?
 

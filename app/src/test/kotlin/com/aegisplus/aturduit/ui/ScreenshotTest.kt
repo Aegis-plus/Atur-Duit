@@ -36,9 +36,21 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = PHONE)
 class ScreenshotTest {
     private val allocation = Allocation()
-    private val summary = BudgetCalculator.summarize(SampleData.month, SampleData.monthTransactions, allocation)
-    private val analysis =
-        AnalysisCalculator.analyze(SampleData.month, SampleData.transactions, allocation, SampleData.today)
+    private val summary = BudgetCalculator.summarize(
+        SampleData.month,
+        SampleData.monthTransactions,
+        allocation,
+        SampleData.categories,
+        SampleData.carryOver,
+    )
+    private val analysis = AnalysisCalculator.analyze(
+        SampleData.month,
+        SampleData.transactions,
+        allocation,
+        SampleData.today,
+        SampleData.categories,
+        SampleData.carryOver,
+    )
 
     @Test
     fun home() = capture("home", TopLevelDestination.HOME) { Home() }
@@ -63,14 +75,21 @@ class ScreenshotTest {
     }
 
     @Test
-    fun transactions() = capture("transactions", TopLevelDestination.TRANSACTIONS) {
+    fun transactions() = capture("transactions", TopLevelDestination.TRANSACTIONS) { Transactions() }
+
+    /** Sampai ujung bawah daftar, tempat sisa bulan lalu. */
+    @Test
+    @Config(qualifiers = TALL)
+    fun transactionsFull() = capture("transactions_full", TopLevelDestination.TRANSACTIONS) { Transactions() }
+
+    @Test
+    fun transactionsCarryOnly() = capture("transactions_carry_only", TopLevelDestination.TRANSACTIONS) {
         TransactionsContent(
             state = TransactionsUiState(
-                month = SampleData.month,
+                month = SampleData.month.plusMonths(1),
                 filter = TransactionFilter.ALL,
-                sections = SampleData.monthTransactions
-                    .groupBy { it.transaction.date }
-                    .map { (date, items) -> DaySection(date, items) },
+                sections = emptyList(),
+                carryOver = -350_000,
             ),
             onMonthChange = {},
             onFilterChange = {},
@@ -131,11 +150,27 @@ class ScreenshotTest {
     )
 
     @Composable
+    private fun Transactions() = TransactionsContent(
+        state = TransactionsUiState(
+            month = SampleData.month,
+            filter = TransactionFilter.ALL,
+            sections = SampleData.monthTransactions
+                .groupBy { it.transaction.date }
+                .map { (date, items) -> DaySection(date, items) },
+            carryOver = SampleData.carryOver,
+        ),
+        onMonthChange = {},
+        onFilterChange = {},
+        onAddTransaction = {},
+        onEditTransaction = {},
+    )
+
+    @Composable
     private fun Analysis() = AnalysisContent(analysis, onMonthChange = {})
 
     @Composable
     private fun Budget() = BudgetContent(
-        state = BudgetUiState(allocation, SampleData.categories),
+        state = BudgetUiState(allocation, SampleData.categories, SampleData.month, SampleData.income),
         onSaveAllocation = {},
         onSaveCategory = {},
         onDeleteCategory = {},
@@ -154,5 +189,5 @@ class ScreenshotTest {
 internal const val PHONE = "w411dp-h891dp-xhdpi"
 
 /** Layar sangat tinggi, untuk melihat seluruh isi layar gulir dalam satu gambar. */
-private const val TALL = "w411dp-h2400dp-xhdpi"
+internal const val TALL = "w411dp-h2400dp-xhdpi"
 private const val TALL_NIGHT = "w411dp-h2400dp-night-xhdpi"

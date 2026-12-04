@@ -21,7 +21,15 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import com.aegisplus.aturduit.AturDuitApp
 import com.aegisplus.aturduit.MainActivity
+import com.aegisplus.aturduit.data.Transaction
+import com.aegisplus.aturduit.data.TransactionType
+import com.aegisplus.aturduit.util.nameLabel
+import java.time.YearMonth
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +94,15 @@ class AppFlowTest {
         compose.onNode(hasText("Simpan") and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Parkir"))
 
+        // Rincian anggaran: Makan & Minum 40% dari jatah Kebutuhan (60% × Rp8.000.000).
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Makan & Minum"))
+        compose.onNodeWithText("Makan & Minum").performClick()
+        compose.onNode(hasText("Persen") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Persen dari jatah Kebutuhan").performTextReplacement("40")
+        waitFor(hasText("≈ Rp1.920.000 dari jatah", substring = true))
+        compose.onNode(hasText("Simpan") and hasAnyAncestor(isDialog())).performClick()
+        waitFor(hasText("40% · Rp1.920.000"))
+
         // Kategori yang masih dipakai transaksi tidak boleh terhapus.
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Gaji"))
         compose.onNodeWithText("Gaji").performClick()
@@ -96,8 +113,12 @@ class AppFlowTest {
         // Beranda memakai jatah baru: 60% × Rp8.000.000 − Rp250.000.
         openTab("Beranda")
         waitFor(hasContentDescription("Kebutuhan 60%, Sisa Rp4.550.000", substring = true))
+        // Rinciannya: Rp1.920.000 − Rp250.000.
+        compose.onNodeWithContentDescription("Rincian Kebutuhan").performClick()
+        waitFor(hasContentDescription("Makan & Minum 40%, Sisa Rp1.670.000", substring = true))
 
         // Buka transaksi, pastikan isinya terbawa, lalu hapus.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Makan & Minum"))
         compose.onNodeWithText("Makan & Minum").performClick()
         waitFor(hasText("Ubah transaksi"))
         compose.onNodeWithText("250.000").assertIsDisplayed()
@@ -105,8 +126,35 @@ class AppFlowTest {
         compose.onNodeWithContentDescription("Hapus transaksi").performClick()
         compose.onNode(hasText("Hapus") and hasAnyAncestor(isDialog())).performClick()
         waitFor(hasContentDescription("Kebutuhan 60%, Sisa Rp4.800.000", substring = true))
+        waitFor(hasContentDescription("Makan & Minum 40%, Sisa Rp1.920.000", substring = true))
         // Tanpa pengeluaran, sisa uang kembali sama dengan pemasukan: angkanya tampil di dua tempat.
         compose.onAllNodesWithText("Rp8.000.000").assertCountEquals(2)
+
+        // Pemasukan bulan lalu otomatis menjadi sisa yang terbawa ke bulan ini.
+        val lastMonth = YearMonth.now().minusMonths(1)
+        val repository = ApplicationProvider.getApplicationContext<AturDuitApp>().container.financeRepository
+        runBlocking {
+            val salary = repository.categories.first().first { it.name == "Gaji" }
+            repository.saveTransaction(
+                Transaction(
+                    type = TransactionType.INCOME,
+                    amount = 1_000_000,
+                    categoryId = salary.id,
+                    date = lastMonth.atDay(15),
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+        val carryLabel = "Sisa dari ${lastMonth.nameLabel()}"
+        waitFor(hasText(carryLabel))
+        compose.onNodeWithText("Rp9.000.000").assertIsDisplayed()
+        // Jatah tetap dari pemasukan bulan ini saja.
+        compose.onNode(hasContentDescription("Kebutuhan 60%, Sisa Rp4.800.000", substring = true)).assertExists()
+
+        openTab("Transaksi")
+        waitFor(hasText("Otomatis dari bulan lalu"))
+        compose.onNodeWithText(carryLabel).assertIsDisplayed()
+        compose.onNodeWithText("+Rp1.000.000").assertIsDisplayed()
     }
 
     private fun addTransaction(type: String, amount: String, category: String, note: String? = null) {

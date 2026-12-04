@@ -36,10 +36,15 @@ class HomeViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<HomeUiState?> = selectedMonth
         .flatMapLatest { month ->
-            combine(repository.transactionsIn(month), settings.allocation) { transactions, allocation ->
+            combine(
+                repository.transactionsIn(month),
+                settings.allocation,
+                repository.categories,
+                repository.balanceBefore(month),
+            ) { transactions, allocation, categories, carryOver ->
                 HomeUiState(
                     month = month,
-                    summary = BudgetCalculator.summarize(month, transactions, allocation),
+                    summary = BudgetCalculator.summarize(month, transactions, allocation, categories, carryOver),
                     recent = transactions.take(RECENT_COUNT),
                 )
             }

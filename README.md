@@ -9,22 +9,33 @@ Indonesia, dengan mata uang Rupiah. Semua data disimpan di perangkat, tanpa akun
 |---|---|---|---|
 | ![Beranda](docs/screenshots/home.png) | ![Transaksi](docs/screenshots/transactions.png) | ![Analisis](docs/screenshots/analysis.png) | ![Anggaran](docs/screenshots/budget.png) |
 
-Tangkapan lain: [form transaksi](docs/screenshots/editor.png),
+Tangkapan lain: [rincian per kategori di Beranda](docs/screenshots/home_details.png),
+[Anggaran satu halaman penuh](docs/screenshots/budget_full.png),
+[dialog anggaran kategori](docs/screenshots/category_dialog.png),
+[form transaksi](docs/screenshots/editor.png),
 [Beranda mode gelap](docs/screenshots/home_dark.png),
 [Analisis satu halaman penuh](docs/screenshots/analysis_full.png).
 
 ## Fitur
 
-- **Beranda** — sisa uang bulan ini, pemasukan, pengeluaran, yang ditabung, dan sisa jatah
-  tiap kelompok beserta statusnya (aman, hampir habis, melebihi jatah).
+- **Beranda** — sisa uang bulan ini (sudah termasuk sisa dari bulan lalu, dengan keterangannya),
+  pemasukan, pengeluaran, yang ditabung, dan sisa jatah tiap kelompok beserta statusnya
+  (aman, hampir habis, melebihi jatah). Tiap kelompok bisa dibuka untuk melihat rincian per
+  kategori.
 - **Transaksi** — daftar per tanggal dengan total harian, filter pemasukan/pengeluaran,
-  tambah, ubah, dan hapus transaksi.
-- **Analisis** — ringkasan otomatis (kelompok yang melebihi jatah, perbandingan dengan bulan
+  tambah, ubah, dan hapus transaksi. Sisa dari bulan lalu tampil di awal bulan sebagai baris
+  otomatis.
+- **Analisis** — ringkasan otomatis (kelompok dan kategori yang melebihi atau hampir
+  menghabiskan anggarannya, defisit dan apakah tertutup sisa bulan lalu, perbandingan dengan bulan
   lalu, rata-rata harian dan proyeksi akhir bulan, kategori terbesar, capaian tabungan, hari
   paling boros), pembagian pemasukan, peringkat kategori, dan tren 6 bulan yang bisa dilihat
   sebagai grafik atau tabel.
-- **Anggaran** — atur persentase tiap kelompok (bawaan 50/30/20, total harus 100%) dan kelola
-  kategori: nama, kelompok, dan ikon. Kategori yang masih dipakai transaksi tidak bisa dihapus.
+- **Anggaran** — atur persentase tiap kelompok (bawaan 50/30/20, total harus 100%), lalu rinci
+  jatah tiap kelompok ke kategorinya: **persen dari jatah kelompok** (mis. Makan & Minum 40%
+  dari Kebutuhan) atau **nominal** (mis. Tempat Tinggal Rp1.500.000), atau dibiarkan tanpa
+  batas. Tiap kelompok menampilkan berapa yang sudah terbagi dan yang belum dirinci. Kategori
+  juga bisa ditambah, diubah (nama, kelompok, ikon), dan dihapus; kategori yang masih dipakai
+  transaksi tidak bisa dihapus.
 - Tema mengikuti warna wallpaper di Android 12 ke atas, dengan mode terang dan gelap.
 
 ### Cara hitungnya
@@ -32,7 +43,13 @@ Tangkapan lain: [form transaksi](docs/screenshots/editor.png),
 - Jatah kelompok = pemasukan bulan itu × persentasenya.
 - Kebutuhan dan Keinginan: **hampir habis** mulai 80% jatah, **melebihi** di atas 100%.
 - Tabungan dibaca terbalik: makin penuh makin baik (terkumpul dibanding target).
-- Sisa uang = pemasukan − semua uang keluar (termasuk yang ditabung).
+- Anggaran kategori persen = jatah kelompok × persennya, jadi ikut berubah kalau persen kelompok
+  atau pemasukan berubah. Total persen kategori dalam satu kelompok paling banyak 100%.
+  Anggaran nominal tetap tiap bulan. Statusnya sama dengan kelompok.
+- Sisa dari bulan lalu = semua pemasukan − semua uang keluar sebelum bulan itu (saldo berjalan,
+  bisa minus). Nilainya dihitung, bukan disimpan, jadi ikut benar kalau transaksi lama diubah.
+  Sisa ini **tidak** ikut dibagi ke jatah.
+- Sisa uang = sisa dari bulan lalu + pemasukan − semua uang keluar (termasuk yang ditabung).
 
 ## Build dan tes
 
@@ -52,7 +69,9 @@ Tesnya terdiri dari:
 - tes perhitungan (`BudgetCalculatorTest`, `AnalysisCalculatorTest`, `FormatTest`);
 - `AppFlowTest` — menjalankan aplikasi sungguhan (Activity, navigasi, Room, DataStore) lewat
   Robolectric: mencatat pemasukan dan pengeluaran, memeriksa Beranda, Analisis, dan Transaksi,
-  mengubah pembagian, menambah kategori, lalu menghapus transaksi;
+  mengubah pembagian, menambah kategori, mengatur anggaran kategori, menghapus transaksi, lalu
+  memeriksa sisa dari bulan lalu;
+- `MigrationTest` — database versi lama berisi data dibuka oleh versi baru tanpa kehilangan data;
 - `ScreenshotTest` dan `DialogScreenshotTest` — merender layar dengan data contoh.
 
 ## Teknologi

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aegisplus.aturduit.ui.components.AddTransactionFab
+import com.aegisplus.aturduit.ui.components.CarryOverRow
 import com.aegisplus.aturduit.ui.components.EmptyState
 import com.aegisplus.aturduit.ui.components.MonthSelector
 import com.aegisplus.aturduit.ui.components.TransactionRow
@@ -96,7 +97,7 @@ fun TransactionsContent(
                     )
                 }
             }
-            if (state.sections.isEmpty()) {
+            if (state.sections.isEmpty() && state.carryOver == 0L) {
                 EmptyState(
                     icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     title = "Tidak ada transaksi",
@@ -108,16 +109,40 @@ fun TransactionsContent(
                 )
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                    if (state.sections.isEmpty()) {
+                        item(key = "empty") {
+                            EmptyState(
+                                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                title = "Tidak ada transaksi",
+                                message = "Belum ada yang dicatat di ${state.month.fullLabel()}.",
+                            )
+                        }
+                    }
                     state.sections.forEach { section ->
                         item(key = "day-${section.date}") { DayHeader(section) }
                         items(section.items, key = { it.transaction.id }) { item ->
                             TransactionRow(item, onClick = { onEditTransaction(item.transaction.id) })
                         }
                     }
+                    // Daftar terbaru dulu, jadi sisa bulan lalu ada di ujung bawah: awal bulan.
+                    if (state.carryOver != 0L) {
+                        item(key = "carry-over-header") { ListHeader("Awal ${state.month.fullLabel()}") }
+                        item(key = "carry-over") { CarryOverRow(state.month, state.carryOver) }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ListHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
 }
 
 @Composable

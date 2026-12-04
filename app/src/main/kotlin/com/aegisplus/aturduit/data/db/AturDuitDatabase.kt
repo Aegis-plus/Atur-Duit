@@ -1,6 +1,7 @@
 package com.aegisplus.aturduit.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -12,7 +13,15 @@ import com.aegisplus.aturduit.data.DefaultCategories
 import com.aegisplus.aturduit.data.Transaction
 import java.time.LocalDate
 
-@Database(entities = [Category::class, Transaction::class], version = 1, exportSchema = true)
+@Database(
+    entities = [Category::class, Transaction::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [
+        // v2: anggaran per kategori (limit_mode, limit_value).
+        AutoMigration(from = 1, to = 2),
+    ],
+)
 @TypeConverters(Converters::class)
 abstract class AturDuitDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao

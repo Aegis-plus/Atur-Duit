@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,22 +36,34 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aegisplus.aturduit.domain.BudgetStatus
+import com.aegisplus.aturduit.domain.GroupBudget
+import com.aegisplus.aturduit.domain.InsightTone
 import com.aegisplus.aturduit.domain.MonthSummary
+import com.aegisplus.aturduit.ui.charts.CategoryMeterRow
 import com.aegisplus.aturduit.ui.charts.GroupMeterRow
 import com.aegisplus.aturduit.ui.components.AddTransactionFab
 import com.aegisplus.aturduit.ui.components.EmptyState
 import com.aegisplus.aturduit.ui.components.MonthSelector
 import com.aegisplus.aturduit.ui.components.SectionCard
+import com.aegisplus.aturduit.ui.components.StatusLabel
 import com.aegisplus.aturduit.ui.components.TransactionRow
+import com.aegisplus.aturduit.ui.components.carryOverLabel
 import com.aegisplus.aturduit.util.formatRupiah
 import java.time.YearMonth
 
@@ -99,7 +115,12 @@ fun HomeContent(
                     subtitle = "Pemasukan dibagi " + groups.joinToString(" · ") { "${it.percent}%" },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        groups.forEach { GroupMeterRow(it) }
+                        groups.forEach { group ->
+                            Column {
+                                GroupMeterRow(group)
+                                if (group.categories.isNotEmpty()) GroupDetails(group)
+                            }
+                        }
                     }
                 }
             }
@@ -156,6 +177,61 @@ internal fun screenPadding(scaffoldPadding: PaddingValues, hasFab: Boolean): Pad
     )
 }
 
+/** Anggaran per kategori di bawah satu kelompok; bisa dibuka-tutup. */
+@Composable
+private fun GroupDetails(budget: GroupBudget) {
+    var expanded by rememberSaveable(budget.group) { mutableStateOf(false) }
+    val exceeded = budget.categories.count { it.status == BudgetStatus.EXCEEDED }
+    val near = budget.categories.count { it.status == BudgetStatus.NEAR_LIMIT }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            // Teks tombol sejajar dengan isi kartu, bukan dengan tepi ripple-nya.
+            modifier = Modifier
+                .offset(x = (-12).dp)
+                .semantics {
+                    contentDescription = "Rincian ${budget.group.label}"
+                    stateDescription = if (expanded) "Terbuka" else "Tertutup"
+                },
+        ) {
+            Text("Rincian (${budget.categories.size})")
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (!expanded) {
+            when {
+                exceeded > 0 -> StatusLabel(InsightTone.CRITICAL, "$exceeded melebihi anggaran")
+                near > 0 -> StatusLabel(InsightTone.WARNING, "$near hampir habis")
+            }
+        }
+    }
+    if (expanded) {
+        Column(
+            Modifier.padding(top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            budget.categories.forEach { CategoryMeterRow(it) }
+            if (budget.unlimitedUsed > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Kategori lain (tanpa batas)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(formatRupiah(budget.unlimitedUsed), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun BalanceCard(summary: MonthSummary) {
     Card(
@@ -178,6 +254,14 @@ private fun BalanceCard(summary: MonthSummary) {
             HorizontalDivider(color = LocalContentColor.current.copy(alpha = 0.16f))
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (summary.carryOver != 0L) {
+                    BalanceRow(
+                        Icons.Rounded.History,
+                        carryOverLabel(summary.month, summary.carryOver),
+                        summary.carryOver,
+                        signed = true,
+                    )
+                }
                 BalanceRow(Icons.Rounded.ArrowDownward, "Pemasukan", summary.income)
                 BalanceRow(Icons.Rounded.ArrowUpward, "Pengeluaran", summary.spending)
                 BalanceRow(Icons.Rounded.Savings, "Ditabung", summary.saved)
@@ -187,11 +271,15 @@ private fun BalanceCard(summary: MonthSummary) {
 }
 
 @Composable
-private fun BalanceRow(icon: ImageVector, label: String, amount: Long) {
+private fun BalanceRow(icon: ImageVector, label: String, amount: Long, signed: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(formatRupiah(amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Text(
+            if (signed && amount > 0) "+${formatRupiah(amount)}" else formatRupiah(amount),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }

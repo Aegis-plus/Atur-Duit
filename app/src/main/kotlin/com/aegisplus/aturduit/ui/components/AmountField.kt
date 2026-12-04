@@ -24,13 +24,23 @@ const val MAX_AMOUNT_DIGITS = 12
  * ditambahkan saat ditampilkan saja.
  */
 @Composable
-fun AmountField(state: TextFieldState, modifier: Modifier = Modifier) {
+fun AmountField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    label: String = "Nominal",
+    /** Angka besar untuk form transaksi; ukuran teks biasa untuk dialog. */
+    large: Boolean = true,
+) {
     OutlinedTextField(
         state = state,
-        label = { Text("Nominal") },
+        label = { Text(label) },
         prefix = { Text("Rp") },
         placeholder = { Text("0") },
-        textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
+        textStyle = if (large) {
+            MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium)
+        } else {
+            MaterialTheme.typography.bodyLarge
+        },
         lineLimits = TextFieldLineLimits.SingleLine,
         inputTransformation = AmountInput,
         outputTransformation = ThousandSeparators,

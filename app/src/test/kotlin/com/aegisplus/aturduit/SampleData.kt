@@ -3,6 +3,7 @@ package com.aegisplus.aturduit
 import com.aegisplus.aturduit.TestData.txn
 import com.aegisplus.aturduit.data.Category
 import com.aegisplus.aturduit.data.DefaultCategories
+import com.aegisplus.aturduit.data.LimitMode
 import com.aegisplus.aturduit.data.TransactionWithCategory
 import java.time.LocalDate
 import java.time.YearMonth
@@ -12,9 +13,25 @@ object SampleData {
     val today: LocalDate = LocalDate.of(2026, 12, 20)
     val month: YearMonth = YearMonth.from(today)
 
-    /** Kategori bawaan dengan id berurutan, seperti hasil seed database. */
+    /** Anggaran contoh: persen dari jatah kelompok atau nominal per bulan. */
+    private val limits = mapOf(
+        "Makan & Minum" to (LimitMode.PERCENT to 25L),
+        "Tempat Tinggal" to (LimitMode.AMOUNT to 1_800_000L),
+        "Transportasi" to (LimitMode.PERCENT to 10L),
+        "Tagihan" to (LimitMode.AMOUNT to 500_000L),
+        "Belanja" to (LimitMode.PERCENT to 40L),
+        "Jajan & Nongkrong" to (LimitMode.AMOUNT to 400_000L),
+        "Hiburan" to (LimitMode.AMOUNT to 300_000L),
+        "Dana Darurat" to (LimitMode.PERCENT to 60L),
+        "Investasi" to (LimitMode.AMOUNT to 500_000L),
+    )
+
+    /** Kategori bawaan dengan id berurutan, seperti hasil seed database, ditambah anggaran contoh. */
     val categories: List<Category> =
-        DefaultCategories.all.mapIndexed { index, category -> category.copy(id = index + 1L) }
+        DefaultCategories.all.mapIndexed { index, category ->
+            val (mode, value) = limits[category.name] ?: (LimitMode.NONE to 0L)
+            category.copy(id = index + 1L, limitMode = mode, limitValue = value)
+        }
 
     private fun category(name: String): Category = categories.first { it.name == name }
 
@@ -64,4 +81,11 @@ object SampleData {
 
     val monthTransactions: List<TransactionWithCategory> =
         transactions.filter { YearMonth.from(it.transaction.date) == month }
+
+    /** Sisa dari bulan-bulan sebelumnya, seperti yang dihitung database. */
+    val carryOver: Long = transactions
+        .filter { it.transaction.date < month.atDay(1) }
+        .sumOf { if (it.isIncome) it.transaction.amount else -it.transaction.amount }
+
+    val income: Long = monthTransactions.filter { it.isIncome }.sumOf { it.transaction.amount }
 }

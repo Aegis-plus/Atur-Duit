@@ -18,6 +18,8 @@ data class CategorySpend(
     /** Bagian dari seluruh uang keluar bulan itu (0..1). */
     val share: Float,
     val count: Int,
+    /** Anggaran kategori ini bulan itu, jika ia punya anggaran sendiri. */
+    val budget: CategoryBudget? = null,
 )
 
 data class MonthTrend(
@@ -44,6 +46,8 @@ enum class InsightKind {
     DEFICIT,
     GROUP_EXCEEDED,
     GROUP_NEAR_LIMIT,
+    CATEGORY_EXCEEDED,
+    CATEGORY_NEAR_LIMIT,
     VS_LAST_MONTH,
     DAILY_AVERAGE,
     TOP_CATEGORY,
@@ -79,23 +83,27 @@ object AnalysisCalculator {
     /**
      * @param transactions semua transaksi dari [windowStart] sampai akhir [month]
      * @param today dipakai untuk rata-rata harian dan proyeksi bulan berjalan
+     * @param categories semua kategori, untuk anggaran per kategori
+     * @param carryOver sisa uang dari bulan-bulan sebelum [month]
      */
     fun analyze(
         month: YearMonth,
         transactions: List<TransactionWithCategory>,
         allocation: Allocation,
         today: LocalDate,
+        categories: List<Category> = emptyList(),
+        carryOver: Long = 0,
     ): Analysis {
         val inMonth = transactions.filter { YearMonth.from(it.transaction.date) == month }
-        val summary = BudgetCalculator.summarize(month, inMonth, allocation)
-        val categories = categoryBreakdown(inMonth)
+        val summary = BudgetCalculator.summarize(month, inMonth, allocation, categories, carryOver)
+        val spends = categoryBreakdown(inMonth).map { it.copy(budget = summary.categoryBudget(it.category.id)) }
         val trend = trend(month, transactions)
         val previous = trend.getOrNull(trend.lastIndex - 1)
         return Analysis(
             summary = summary,
-            categories = categories,
+            categories = spends,
             trend = trend,
-            insights = insights(summary, previous, categories, inMonth, today),
+            insights = insights(summary, previous, spends, inMonth, today),
         )
     }
 
@@ -137,21 +145,52 @@ object AnalysisCalculator {
     ): List<Insight> = buildList {
         if (summary.isEmpty) return@buildList
 
-        if (summary.income == 0L) {
-            add(
+        val lastMonth = summary.month.minusMonths(1).nameLabel()
+        val carry = summary.carryOver
+        when {
+            summary.income == 0L -> add(
                 Insight(
                     InsightKind.NO_INCOME, InsightTone.INFO,
                     "Belum ada pemasukan tercatat",
-                    "Catat pemasukan bulan ini supaya jatah tiap kelompok bisa dihitung.",
+                    if (carry > 0) {
+                        "Uang keluar ${formatRupiah(summary.totalOut)} bulan ini memakai sisa dari $lastMonth " +
+                            "(${formatRupiah(carry)}). Catat pemasukan supaya jatah tiap kelompok bisa dihitung."
+                    } else {
+                        "Catat pemasukan bulan ini supaya jatah tiap kelompok bisa dihitung."
+                    },
                 ),
             )
-        } else if (summary.remaining < 0) {
-            add(
+            // Bulan ini defisit, tetapi sisa bulan lalu masih menutupinya.
+            summary.monthNet < 0 && summary.remaining >= 0 -> add(
                 Insight(
-                    InsightKind.DEFICIT, InsightTone.CRITICAL,
+                    InsightKind.DEFICIT, InsightTone.WARNING,
                     "Uang keluar melebihi pemasukan",
-                    "Defisit ${formatRupiah(-summary.remaining)}: keluar ${formatRupiah(summary.totalOut)} " +
-                        "dari pemasukan ${formatRupiah(summary.income)}.",
+                    "Lebih ${formatRupiah(-summary.monthNet)} dari pemasukan ${formatRupiah(summary.income)}, " +
+                        "tertutup sisa dari $lastMonth. Sisa uang masih ${formatRupiah(summary.remaining)}.",
+                ),
+            )
+            summary.monthNet < 0 -> {
+                val carryText = when {
+                    carry > 0 -> " dan sisa dari $lastMonth ${formatRupiah(carry)}"
+                    carry < 0 -> ", ditambah kekurangan dari $lastMonth ${formatRupiah(-carry)}"
+                    else -> ""
+                }
+                add(
+                    Insight(
+                        InsightKind.DEFICIT, InsightTone.CRITICAL,
+                        "Uang keluar melebihi pemasukan",
+                        "Defisit ${formatRupiah(-summary.remaining)}: keluar ${formatRupiah(summary.totalOut)} " +
+                            "dari pemasukan ${formatRupiah(summary.income)}$carryText.",
+                    ),
+                )
+            }
+            // Bulan ini surplus, tetapi belum cukup menutup kekurangan bulan lalu.
+            summary.remaining < 0 -> add(
+                Insight(
+                    InsightKind.DEFICIT, InsightTone.WARNING,
+                    "Kekurangan dari $lastMonth belum tertutup",
+                    "Bulan ini lebih ${formatRupiah(summary.monthNet)}, tetapi kekurangan dari $lastMonth " +
+                        "${formatRupiah(-carry)}. Sisa uang masih minus ${formatRupiah(-summary.remaining)}.",
                 ),
             )
         }
@@ -169,7 +208,7 @@ object AnalysisCalculator {
                 BudgetStatus.NEAR_LIMIT -> add(
                     Insight(
                         InsightKind.GROUP_NEAR_LIMIT, InsightTone.WARNING,
-                        "Jatah ${g.group.label} hampir habis",
+                        "Jatah ${g.group.label} ${if (g.remaining <= 0) "sudah" else "hampir"} habis",
                         "Sudah terpakai ${formatPercent(g.ratio)}. " +
                             "Sisa ${formatRupiah(g.remaining)} sampai akhir bulan.",
                     ),
@@ -178,9 +217,10 @@ object AnalysisCalculator {
             }
         }
 
+        categoryInsights(summary)?.let(::addAll)
+
         if (previous != null && previous.spending > 0 && summary.spending > 0) {
             val change = ((summary.spending - previous.spending) * 100.0 / previous.spending).roundToInt()
-            val lastMonth = previous.month.nameLabel()
             val detail = "${formatRupiah(summary.spending)} bulan ini, " +
                 "${formatRupiah(previous.spending)} di $lastMonth."
             add(
@@ -238,6 +278,69 @@ object AnalysisCalculator {
         }
 
         biggestDay(monthTransactions)?.let(::add)
+    }
+
+    /** Kategori Kebutuhan/Keinginan yang melebihi atau hampir menghabiskan anggarannya, digabung. */
+    private fun categoryInsights(summary: MonthSummary): List<Insight>? {
+        val budgets = summary.groups
+            .filter { it.group != BudgetGroup.SAVINGS }
+            .flatMap { it.categories }
+        val exceeded = budgets.filter { it.status == BudgetStatus.EXCEEDED }
+        val near = budgets.filter { it.status == BudgetStatus.NEAR_LIMIT }
+        if (exceeded.isEmpty() && near.isEmpty()) return null
+        return buildList {
+            when (exceeded.size) {
+                0 -> Unit
+                1 -> exceeded.single().let { b ->
+                    add(
+                        Insight(
+                            InsightKind.CATEGORY_EXCEEDED, InsightTone.CRITICAL,
+                            "Anggaran ${b.category.name} terlampaui",
+                            "Terpakai ${formatRupiah(b.used)} dari anggaran ${formatRupiah(b.allocated)}, " +
+                                "lebih ${formatRupiah(-b.remaining)}.",
+                        ),
+                    )
+                }
+                else -> add(
+                    Insight(
+                        InsightKind.CATEGORY_EXCEEDED, InsightTone.CRITICAL,
+                        "${exceeded.size} kategori melebihi anggaran",
+                        exceeded.joinToString(", ", postfix = ".") {
+                            "${it.category.name} (lebih ${formatRupiah(-it.remaining)})"
+                        },
+                    ),
+                )
+            }
+            when (near.size) {
+                0 -> Unit
+                1 -> near.single().let { b ->
+                    add(
+                        Insight(
+                            InsightKind.CATEGORY_NEAR_LIMIT, InsightTone.WARNING,
+                            "Anggaran ${b.category.name} ${if (b.remaining <= 0) "sudah" else "hampir"} habis",
+                            if (b.remaining <= 0) {
+                                "Terpakai ${formatRupiah(b.used)}, tepat sebesar anggarannya."
+                            } else {
+                                "Sudah terpakai ${formatPercent(b.ratio)}. Sisa ${formatRupiah(b.remaining)}."
+                            },
+                        ),
+                    )
+                }
+                else -> add(
+                    Insight(
+                        InsightKind.CATEGORY_NEAR_LIMIT, InsightTone.WARNING,
+                        "${near.size} kategori hampir habis anggarannya",
+                        near.joinToString(", ", postfix = ".") {
+                            if (it.remaining <= 0) {
+                                "${it.category.name} (sudah habis)"
+                            } else {
+                                "${it.category.name} (sisa ${formatRupiah(it.remaining)})"
+                            }
+                        },
+                    ),
+                )
+            }
+        }
     }
 
     private fun dailyAverage(summary: MonthSummary, today: LocalDate): Insight {

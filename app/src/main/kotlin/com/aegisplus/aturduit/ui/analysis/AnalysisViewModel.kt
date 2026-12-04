@@ -33,8 +33,10 @@ class AnalysisViewModel(
             combine(
                 repository.transactionsBetween(AnalysisCalculator.windowStart(month), month.atEndOfMonth()),
                 settings.allocation,
-            ) { transactions, allocation ->
-                AnalysisCalculator.analyze(month, transactions, allocation, LocalDate.now())
+                repository.categories,
+                repository.balanceBefore(month),
+            ) { transactions, allocation, categories, carryOver ->
+                AnalysisCalculator.analyze(month, transactions, allocation, LocalDate.now(), categories, carryOver)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)

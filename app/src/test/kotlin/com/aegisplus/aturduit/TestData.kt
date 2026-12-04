@@ -2,6 +2,7 @@ package com.aegisplus.aturduit
 
 import com.aegisplus.aturduit.data.BudgetGroup
 import com.aegisplus.aturduit.data.Category
+import com.aegisplus.aturduit.data.LimitMode
 import com.aegisplus.aturduit.data.Transaction
 import com.aegisplus.aturduit.data.TransactionType
 import com.aegisplus.aturduit.data.TransactionWithCategory
@@ -19,6 +20,12 @@ object TestData {
     val invest = Category(13, "Investasi", TransactionType.EXPENSE, BudgetGroup.SAVINGS, "trending")
     val salary = Category(15, "Gaji", TransactionType.INCOME, null, "work")
     val bonus = Category(16, "Bonus", TransactionType.INCOME, null, "gift")
+
+    val all = listOf(food, transport, rent, bills, fun_, shopping, snacks, emergency, invest, salary, bonus)
+
+    fun Category.percent(value: Long) = copy(limitMode = LimitMode.PERCENT, limitValue = value)
+
+    fun Category.amount(value: Long) = copy(limitMode = LimitMode.AMOUNT, limitValue = value)
 
     private var nextId = 1L
 

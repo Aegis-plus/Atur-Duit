@@ -21,6 +21,17 @@ enum class BudgetGroup(val label: String, val hint: String, val defaultPercent: 
     SAVINGS("Tabungan", "Disisihkan: dana darurat, investasi", 20),
 }
 
+/** Cara anggaran bulanan sebuah kategori dihitung. */
+enum class LimitMode(val label: String) {
+    NONE("Tanpa batas"),
+
+    /** [Category.limitValue] adalah persen (1–100) dari jatah kelompoknya. */
+    PERCENT("Persen"),
+
+    /** [Category.limitValue] adalah Rupiah per bulan. */
+    AMOUNT("Nominal"),
+}
+
 @Entity(tableName = "categories")
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -29,7 +40,15 @@ data class Category(
     /** Hanya untuk kategori pengeluaran; null untuk pemasukan. */
     @ColumnInfo(name = "budget_group") val group: BudgetGroup?,
     @ColumnInfo(name = "icon_key") val iconKey: String,
-)
+    /** Hanya untuk kategori pengeluaran; pemasukan selalu [LimitMode.NONE]. */
+    @ColumnInfo(name = "limit_mode", defaultValue = "NONE") val limitMode: LimitMode = LimitMode.NONE,
+    /** Persen atau Rupiah, tergantung [limitMode]. */
+    @ColumnInfo(name = "limit_value", defaultValue = "0") val limitValue: Long = 0,
+) {
+    /** Punya anggaran sendiri di dalam kelompoknya. */
+    val hasLimit: Boolean
+        get() = type == TransactionType.EXPENSE && limitMode != LimitMode.NONE && limitValue > 0
+}
 
 @Entity(
     tableName = "transactions",

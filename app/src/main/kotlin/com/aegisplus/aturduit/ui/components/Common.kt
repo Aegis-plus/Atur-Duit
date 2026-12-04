@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Card
@@ -50,6 +52,7 @@ import com.aegisplus.aturduit.domain.InsightTone
 import com.aegisplus.aturduit.ui.theme.LocalChartColors
 import com.aegisplus.aturduit.util.formatRupiah
 import com.aegisplus.aturduit.util.mediumLabel
+import com.aegisplus.aturduit.util.nameLabel
 import com.aegisplus.aturduit.util.shortLabel
 import java.time.YearMonth
 
@@ -221,6 +224,49 @@ fun AmountText(item: TransactionWithCategory, modifier: Modifier = Modifier) {
         color = if (item.isIncome) LocalChartColors.current.positiveText else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     )
+}
+
+/** "+Rp1.534.000" atau "-Rp250.000"; nilai positif memakai warna teks positif. */
+@Composable
+fun SignedAmountText(amount: Long, modifier: Modifier = Modifier) {
+    Text(
+        text = if (amount > 0) "+${formatRupiah(amount)}" else formatRupiah(amount),
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.Medium,
+        color = if (amount > 0) LocalChartColors.current.positiveText else MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    )
+}
+
+/** "Sisa dari November" atau "Kurang dari November" untuk sisa yang dibawa ke [month]. */
+fun carryOverLabel(month: YearMonth, amount: Long): String {
+    val from = month.minusMonths(1).nameLabel()
+    return if (amount >= 0) "Sisa dari $from" else "Kurang dari $from"
+}
+
+/** Sisa bulan lalu di daftar transaksi. Bukan transaksi, jadi tidak bisa diketuk atau diubah. */
+@Composable
+fun CarryOverRow(month: YearMonth, amount: Long, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconAvatar(Icons.Rounded.History, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(carryOverLabel(month, amount), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Otomatis dari bulan lalu",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        SignedAmountText(amount)
+    }
 }
 
 @Composable
